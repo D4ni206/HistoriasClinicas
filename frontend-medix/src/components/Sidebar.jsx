@@ -38,6 +38,7 @@ export default function Sidebar({
     { id: 'escanear_celular', nombre: 'Escanear con Celular', ruta: '/agregarhistoria?modo=escanear', activo: esModoEscanear, visible: esAdmin || esMedico },
     { id: 'solicitudes', nombre: 'Solicitudes', ruta: '/solicitudes', activo: esSolicitudes, contador: totalSolicitudesPendientes, visible: esAdmin },
     { id: 'usuarios', nombre: 'Usuarios', ruta: '/usuarios', activo: esUsuarios, visible: esAdmin },
+    { id: 'auditoria', nombre: 'Auditoría', ruta: '/auditoria', activo: currentPath === '/auditoria', visible: esAdmin },
     { id: 'configuracion', nombre: 'Configuración', ruta: '/configuracion', activo: esConfiguracion, visible: esAdmin }
   ]
 

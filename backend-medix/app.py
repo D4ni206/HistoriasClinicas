@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from extensions import db
-from models import Paciente, Documento_Escaneado as Documento, Usuario, NotaMedica, SignosVitales, SolicitudEliminacion
+from models import Paciente, Documento_Escaneado as Documento, Usuario, NotaMedica, SignosVitales, SolicitudEliminacion, AuditoriaRegistro
 from migrations import ejecutar_migraciones
 import boto3
 from botocore.config import Config
@@ -155,6 +155,36 @@ def roles_required(*roles_permitidos):
             return f(*args, **kwargs)
         return wrapper
     return decorator
+
+# ==========================================
+# AUDITORÍA DE REGISTROS
+# ==========================================
+def registrar_auditoria(accion, paciente=None, detalle=None):
+    """Guarda quién registró qué paciente/documento y cuándo. Nunca interrumpe la operación principal."""
+    try:
+        u = getattr(g, 'current_user', None)
+        db.session.add(AuditoriaRegistro(
+            accion=accion,
+            usuario_id=u.id if u else None,
+            usuario_username=u.username if u else None,
+            usuario_nombre=u.nombres_completos if u else None,
+            usuario_rol=u.rol if u else None,
+            paciente_id=paciente.id if paciente else None,
+            paciente_dni=paciente.dni if paciente else None,
+            paciente_nombre=paciente.nombre if paciente else None,
+            detalle=(detalle or '')[:255] or None
+        ))
+        db.session.commit()
+    except Exception as e:
+        db.session.rollback()
+        print(f"Aviso auditoría: {e}")
+
+@app.route('/api/auditoria', methods=['GET'])
+@token_required
+@roles_required('Administrador')
+def listar_auditoria():
+    registros = AuditoriaRegistro.query.order_by(AuditoriaRegistro.fecha_hora.desc()).limit(2000).all()
+    return jsonify([r.to_dict() for r in registros])
 
 # ==========================================
 # RUTAS DE DIAGNÓSTICO Y CONSULTA RENIEC
@@ -806,6 +836,7 @@ def crear_paciente():
     )
     db.session.add(nuevo_paciente)
     db.session.commit()
+    registrar_auditoria('Registro de paciente', nuevo_paciente, 'Alta manual de paciente')
     return jsonify({
         "mensaje": "Paciente creado exitosamente",
         "paciente": nuevo_paciente.to_dict()
@@ -1084,6 +1115,7 @@ def subir_documento():
 
     # 1. Buscar o registrar paciente
     paciente = Paciente.query.filter_by(dni=dni_paciente).first()
+    paciente_nuevo = paciente is None
     if not paciente:
         paciente = Paciente(
             dni=dni_paciente,
@@ -1092,6 +1124,7 @@ def subir_documento():
         )
         db.session.add(paciente)
         db.session.commit()
+        registrar_auditoria('Registro de paciente', paciente, f'Alta con historia clínica: {archivo.filename}')
     else:
         # Actualizar datos si no estaban presentes y se proporcionan
         actualizado = False
@@ -1140,6 +1173,8 @@ def subir_documento():
     )
     db.session.add(nuevo_doc)
     db.session.commit()
+    if not paciente_nuevo:
+        registrar_auditoria('Anexo de documento', paciente, nombre_original)
 
     return jsonify({
         "mensaje": "Documento subido y registrado exitosamente",

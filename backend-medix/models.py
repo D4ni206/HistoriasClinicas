@@ -108,6 +108,38 @@ class Auditoria(db.Model):
     usuario_id = db.Column(db.Integer, db.ForeignKey('usuario.id'), nullable=False)
     documento_id = db.Column(db.Integer, db.ForeignKey('documento_escaneado.id'), nullable=True)
 
+class AuditoriaRegistro(db.Model):
+    """Bitácora de qué usuario registró cada paciente / documento y en qué fecha y hora."""
+    __tablename__ = 'auditoria_registro'
+    id = db.Column(db.Integer, primary_key=True)
+    fecha_hora = db.Column(db.DateTime, default=datetime.now, nullable=False)
+    accion = db.Column(db.String(80), nullable=False)  # 'Registro de paciente' | 'Anexo de documento'
+    usuario_id = db.Column(db.Integer, nullable=True)
+    usuario_username = db.Column(db.String(50), nullable=True)
+    usuario_nombre = db.Column(db.String(150), nullable=True)
+    usuario_rol = db.Column(db.String(50), nullable=True)
+    paciente_id = db.Column(db.Integer, nullable=True)
+    paciente_dni = db.Column(db.String(20), nullable=True)
+    paciente_nombre = db.Column(db.String(150), nullable=True)
+    detalle = db.Column(db.String(255), nullable=True)
+
+    def to_dict(self):
+        return {
+            'id': self.id,
+            'fecha': self.fecha_hora.strftime('%Y-%m-%d') if self.fecha_hora else None,
+            'hora': self.fecha_hora.strftime('%H:%M:%S') if self.fecha_hora else None,
+            'fecha_hora': self.fecha_hora.strftime('%Y-%m-%d %H:%M:%S') if self.fecha_hora else None,
+            'accion': self.accion,
+            'usuario_id': self.usuario_id,
+            'usuario_username': self.usuario_username or '',
+            'usuario_nombre': self.usuario_nombre or '',
+            'usuario_rol': self.usuario_rol or '',
+            'paciente_id': self.paciente_id,
+            'paciente_dni': self.paciente_dni or '',
+            'paciente_nombre': self.paciente_nombre or '',
+            'detalle': self.detalle or ''
+        }
+
 class NotaMedica(db.Model):
     __tablename__ = 'nota_medica'
     id = db.Column(db.Integer, primary_key=True)

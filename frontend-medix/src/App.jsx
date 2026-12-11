@@ -14,6 +14,7 @@ import UsuariosView from './views/UsuariosView'
 import ConfiguracionView from './views/ConfiguracionView'
 import SignosVitalesView from './views/SignosVitalesView'
 import SolicitudesView from './views/SolicitudesView'
+import AuditoriaView from './views/AuditoriaView'
 import SolicitudEliminacionModal from './components/SolicitudEliminacionModal'
 import AlertToast from './components/AlertToast'
 import ConfirmDeleteModal from './components/ConfirmDeleteModal'
@@ -775,6 +776,17 @@ function AppContent() {
                     cargarSolicitudesPendientes()
                   }}
                 />
+              ) : (
+                <Navigate to={esEnfermera ? "/signosvitales" : "/dashboard"} replace />
+              )
+            }
+          />
+
+          <Route
+            path="/auditoria"
+            element={
+              esAdmin ? (
+                <AuditoriaView authFetch={authFetch} />
               ) : (
                 <Navigate to={esEnfermera ? "/signosvitales" : "/dashboard"} replace />
               )
