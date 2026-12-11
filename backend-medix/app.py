@@ -15,19 +15,48 @@ import random
 import re
 import jwt
 from datetime import datetime, timedelta, timezone
+import tempfile
 
 load_dotenv()
 
 app = Flask(__name__)
 CORS(app)  # Permite que React se comunique con Flask
 
-# Configuración de Base de Datos (SQL Server)
+# Configuración de Base de Datos
+DATABASE_URL = os.getenv('DATABASE_URL')
+ES_VERCEL = bool(os.getenv('VERCEL'))
+
+# SQL Server "localhost/SQLEXPRESS" solo existe en el equipo local.
+# En Vercel se reemplaza por SQLite temporal para que el login pueda iniciar.
+if ES_VERCEL:
+    db_es_local = DATABASE_URL and (
+        'localhost' in DATABASE_URL.lower()
+        or '127.0.0.1' in DATABASE_URL
+        or 'sqlexpress' in DATABASE_URL.lower()
+    )
+    if not DATABASE_URL or db_es_local:
+        DATABASE_URL = 'sqlite:///' + os.path.join(tempfile.gettempdir(), 'medix.db').replace('\\', '/')
+
 DEFAULT_DB_URI = (
+    DATABASE_URL or
     'mssql+pyodbc://@localhost\\SQLEXPRESS/General?driver=ODBC+Driver+17+for+SQL+Server&trusted_connection=yes'
 )
-app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL', DEFAULT_DB_URI)
+app.config['SQLALCHEMY_DATABASE_URI'] = DEFAULT_DB_URI
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
+
+@app.errorhandler(500)
+def error_interno_servidor(error):
+    print(f"Error interno del servidor: {error}")
+    return jsonify({"mensaje": "Error interno del servidor. Verifique la configuración de la base de datos."}), 500
+
+@app.errorhandler(Exception)
+def error_global(error):
+    codigo = getattr(error, 'code', 500)
+    if codigo >= 500:
+        print(f"Error no controlado: {error}")
+        return jsonify({"mensaje": "Error interno del servidor"}), 500
+    return jsonify({"mensaje": str(error)}), codigo
 
 # Directorio de respaldo local si MinIO no está corriendo
 LOCAL_STORAGE_DIR = os.path.join(os.path.dirname(__file__), 'uploads')
@@ -421,25 +450,30 @@ def login():
 
     # Permitir inicio de sesión flexible por nombre de usuario, correo electrónico o teléfono (insensible a mayúsculas)
     identificador_limpio = identificador.strip().lower()
-    usuario = Usuario.query.filter(
-        db.or_(
-            db.func.lower(Usuario.username) == identificador_limpio,
-            db.func.lower(Usuario.correo) == identificador_limpio,
-            Usuario.telefono == identificador.strip()
-        )
-    ).first()
+    try:
+        usuario = Usuario.query.filter(
+            db.or_(
+                db.func.lower(Usuario.username) == identificador_limpio,
+                db.func.lower(Usuario.correo) == identificador_limpio,
+                Usuario.telefono == identificador.strip()
+            )
+        ).first()
 
-    # Si la tabla quedó vacía por algún motivo, crear el admin al vuelo
-    if not usuario and Usuario.query.count() == 0 and identificador == DEFAULT_ADMIN_USER and password == DEFAULT_ADMIN_PASS:
-        usuario = Usuario(
-            username=DEFAULT_ADMIN_USER,
-            password_hash=generate_password_hash(DEFAULT_ADMIN_PASS),
-            rol='Administrador',
-            nombres_completos='Administrador Principal',
-            correo='admin@medix.pisco.gob.pe'
-        )
-        db.session.add(usuario)
-        db.session.commit()
+        # Si la tabla quedó vacía, crear el administrador en el mismo bloque controlado.
+        if not usuario and Usuario.query.count() == 0 and identificador == DEFAULT_ADMIN_USER and password == DEFAULT_ADMIN_PASS:
+            usuario = Usuario(
+                username=DEFAULT_ADMIN_USER,
+                password_hash=generate_password_hash(DEFAULT_ADMIN_PASS),
+                rol='Administrador',
+                nombres_completos='Administrador Principal',
+                correo='admin@medix.pisco.gob.pe'
+            )
+            db.session.add(usuario)
+            db.session.commit()
+    except Exception as error:
+        db.session.rollback()
+        print(f"Error consultando usuario: {error}")
+        return jsonify({"mensaje": "No se pudo conectar a la base de datos. Configure DATABASE_URL en Vercel."}), 503
 
     if not usuario or not check_password_hash(usuario.password_hash, password):
         return jsonify({"mensaje": "Usuario o contraseña incorrectos"}), 401

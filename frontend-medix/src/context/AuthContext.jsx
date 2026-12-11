@@ -95,7 +95,10 @@ export function AuthProvider({ children }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username, password })
     })
-    const data = await res.json()
+    const contentType = res.headers.get('content-type') || ''
+    const data = contentType.includes('application/json')
+      ? await res.json()
+      : { mensaje: await res.text() }
     if (!res.ok) {
       throw new Error(data.mensaje || 'Error al iniciar sesión')
     }

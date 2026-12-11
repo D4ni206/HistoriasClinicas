@@ -72,7 +72,10 @@ export default function LoginView({ onLoginSuccess }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: u, password: p })
       })
-      const data = await res.json()
+      const contentType = res.headers.get('content-type') || ''
+      const data = contentType.includes('application/json')
+        ? await res.json()
+        : { mensaje: await res.text() }
       if (res.ok) {
         localStorage.setItem('medix_token', data.token)
         localStorage.setItem('medix_usuario', JSON.stringify(data.usuario))
