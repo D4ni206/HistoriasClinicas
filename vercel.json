@@ -1,30 +1,29 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "services": {
-    "backend-medix": {
-      "root": "backend-medix",
-      "framework": "flask",
-      "entrypoint": "app.py"
+  "builds": [
+    {
+      "src": "backend-medix/app.py",
+      "use": "@vercel/python"
     },
-    "frontend-medix": {
-      "root": "frontend-medix",
-      "framework": "vite",
-      "buildCommand": "npm run build",
-      "outputDirectory": "dist"
+    {
+      "src": "frontend-medix/package.json",
+      "use": "@vercel/static-build",
+      "config": {
+        "distDir": "dist"
+      }
     }
-  },
-  "rewrites": [
+  ],
+  "routes": [
     {
-      "source": "\/api\/(.*)",
-      "destination": {
-        "service": "backend-medix"
-      }
+      "src": "/api/(.*)",
+      "dest": "backend-medix/app.py"
     },
     {
-      "source": "\/(.*)",
-      "destination": {
-        "service": "frontend-medix"
-      }
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "frontend-medix/dist/index.html"
     }
   ]
 }
