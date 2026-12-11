@@ -1,4 +1,4 @@
-// Detección dinámica del host para permitir acceso local y desde otra PC en la misma red LAN
-const host = typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : '127.0.0.1'
-
-export const API_BASE = `http://${host}:5000/api`
+// En local usa el backend Flask directo; en Vercel usa el rewrite público /api.
+export const API_BASE = import.meta.env.DEV
+  ? `http://${typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1'}:5000/api`
+  : '/api'
